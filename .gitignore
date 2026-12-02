@@ -1,0 +1,18 @@
+cat > .gitignore << 'EOF'
+
+# Secrets
+.env
+
+# Environments
+.venv/
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Large outputs / data
+artifacts/
+*.nii
+*.nii.gz
+EOF
