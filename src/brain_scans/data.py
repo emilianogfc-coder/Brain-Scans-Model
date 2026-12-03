@@ -24,29 +24,26 @@ from . import config
 def _s3_client(pid: int):
     return boto3.client("s3", region_name = config.AWS_REGION)
 
-def read_s3(key: str) -> bytes:
+def read_s3(key: str, prefix: str | None = None) -> bytes:
     """Download one file from the dataset folder in S3 and return its bytes."""
-    response = _s3_client(os.getpid()).get_object(
-        Bucket=config.S3_BUCKET, Key=f"{config.S3_PREFIX}/{key}"
-    )
+    prefix = prefix or config.S3_PREFIX
+    return _s3_client(os.getpid()).get_object(Bucket=config.S3_BUCKET, Key=f"{prefix}/{key}")["Body"].read()
 
-    return response["Body"].read()
-
-def load_nifti(key: str) -> np.ndarray:
+def load_nifti(key: str, prefix: str | None = None) -> np.ndarray:
     """Loads the file from S3 as NumPy array.
     
     Scans from the dataset come out as (240, 240, 155, 4): height, width, slices, MRI sequences.
     Masks come out as (240, 240, 155).
     """
 
-    raw = read_s3(key)
+    raw = read_s3(key, prefix)
     if key.endswith(".gz"):
         raw = gzip.decompress(raw)
     return nib.Nifti1Image.from_bytes(raw).get_fdata(dtype=np.float32)
 
-def list_patients() -> list[tuple[str, str]]:
+def list_patients(prefix: str | None = None) -> list[tuple[str, str]]:
     """Returns (image_key, label_key) pairs fore very patient in dataset.json"""
-    training = json.loads(read_s3("dataset.json"))["training"]
+    training = json.loads(read_s3("dataset.json", prefix))["training"]
     return [
         (t["image"].removeprefix("./"), t["label"].removeprefix("./"))
         for t in training

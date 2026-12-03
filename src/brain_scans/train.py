@@ -15,6 +15,9 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.model_selection import GroupKFold, cross_val_predict, GridSearchCV
 from sklearn.neighbors import KNeighborsClassifier
 
+from pathlib import Path
+from sklearn.utils import resample
+
 from . import config, data, embeddings, model
 
 TARGET_NAMES = ["no tumor", "tumor"]
@@ -96,11 +99,66 @@ def run(kind: str = "logreg") -> dict:
     
     return metrics
 
+def patient_bootstrap_auc(y, prob, groups, n_boot = 1000, seed = config.SEED):
+    """Slices from the same scan are nearly identical, so resampling slices
+    would make the interval look narrower than it really is.
+    """
+    rows_by_patient = {p: np.flatnonzero(groups == p) for p in np.unique(groups)}
+    patients = list(rows_by_patient)
+    aucs = []
+    for i in range(n_boot):
+        rows = np.concatenate([rows_by_patient[p] for p in resample(patients, random_state=seed + i)])
+        aucs.append(roc_auc_score(y[rows], prob[rows]))
+    return [round(float(v), 4) for v in np.percentile(aucs, [2.5, 97.5])]
+
+def patient_recall(y, y_pred, groups):
+    """Share of tumor patients with at least one tumor slice flagged."""
+    hits = [y_pred[(groups == p) & (y == 1)].any() for p in np.unique(groups[y == 1])]
+    return round(float(np.mean(hits)), 4)
+
+def evaluate_external(kind: str = "logreg",embeddings_path: Path = config.EXTERNAL_EMBEDDINGS_PATH,name: str = "ucsf") -> dict:
+    clf = model.load_classifier(config.ARTIFACTS_DIR / f"classifier_{kind}.joblib")
+    trained = json.loads((config.ARTIFACTS_DIR / f"metrics_{kind}.json").read_text())
+
+    X, y, groups = embeddings.to_arrays(embeddings.load_embeddings(embeddings_path))
+    y_pred, y_prob = model.predict(clf, X, trained["threshold"])
+
+    scores = evaluate(y, y_pred, y_prob)
+    scores["roc_auc_95ci"] = patient_bootstrap_auc(y, y_prob, groups)
+    scores["patient_recall"] = patient_recall(y, y_pred, groups)
+    scores["n_patients"] = int(len(np.unique(groups)))
+
+    print(f"External evaluation ({kind}) on {name}: {scores['n_patients']} patients")
+    print(classification_report(y, y_pred, target_names=TARGET_NAMES))
+    print(f"ROC AUC: {scores['roc_auc']} (95% CI {scores['roc_auc_95ci']}), "
+          f"BraTS test was {trained['test']['roc_auc']}")
+    print(f"Patients with at least one tumor slice flagged: {scores['patient_recall']:.1%}")
+
+    metrics = {
+        "model": kind,
+        "dataset": name,
+        "embeddings": str(embeddings_path),
+        "threshold": trained["threshold"],
+        "trained_test": trained["test"],
+        "external": scores,
+    }
+    path = config.ARTIFACTS_DIR / f"metrics_{kind}_{name}.json"
+    path.write_text(json.dumps(metrics, indent=2))
+    print(f"\nSaved metrics to {path}")
+    return metrics
+
+
 def main():
     parser = argparse.ArgumentParser(description="Train and evaluate tumor classifier.")
     parser.add_argument("--model", choices=model.CLASSIFIERS, default="logreg")
+    parser.add_argument("--external", type=Path, default=None,
+                        help="evaluate the saved model on these embeddings instead of training")
     args = parser.parse_args()
-    run(args.model)
+
+    if args.external:
+        evaluate_external(args.model, args.external)
+    else:
+        run(args.model)
 
 if __name__ == "__main__":
     main()

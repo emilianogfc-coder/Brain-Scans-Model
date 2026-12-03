@@ -11,11 +11,13 @@ load_dotenv(PROJECT_ROOT / ".env")
 # Dataset settings
 S3_BUCKET = os.getenv("S3_BUCKET")
 S3_PREFIX = os.getenv("S3_PREFIX")
+EXTERNAL_PREFIX = f"{S3_PREFIX}/external"
 AWS_REGION = os.getenv("AWS_REGION")
 
 # Where the outputs are saved
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 EMBEDDINGS_PATH = ARTIFACTS_DIR / "embeddings.parquet"
+EXTERNAL_EMBEDDINGS_PATH = ARTIFACTS_DIR / "embeddings_ucsf.parquet"
 CLASSIFIER_PATH = ARTIFACTS_DIR / "classifier.joblib"
 METRICS_PATH = ARTIFACTS_DIR / "metrics.json"
 
