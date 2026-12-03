@@ -7,19 +7,27 @@ not retrained), and a small classifier (logistic regression or KNN) decides *tum
 - **Trained on:** Medical Segmentation Decathlon BraTS (Task01), 484 glioma patients.
 - **Tested externally on:** UCSF-PDGM, 495 glioma patients from a different hospital and scanner, never used for training.
 
-## Results (logistic regression)
+## Results
 
-| | BraTS test (48 patients) | UCSF-PDGM (495 patients, external) |
-|---|---|---|
-| ROC AUC | 0.945 | 0.917 (95% CI 0.908–0.926) |
-| Tumor slices found (recall) | — | 0.95 |
-| Healthy slices correctly cleared (specificity) | — | 0.55 |
-| Patients with at least one tumor slice flagged | — | 99.8% |
+| Model | Dataset | ROC AUC | Recall (tumor slices found) | Specificity (healthy slices cleared) | Accuracy |
+|---|---|---|---|---|---|
+| Logistic regression | BraTS test (48 patients) | 0.945 | 0.94 | 0.68 | 0.81 |
+| Logistic regression | UCSF-PDGM (495 patients, external) | 0.917 (95% CI 0.908–0.926) | 0.95 | 0.55 | 0.75 |
+| KNN (k = 21) | BraTS test (48 patients) | 0.953 | 0.96 | 0.66 | 0.81 |
+| KNN (k = 21) | UCSF-PDGM (495 patients, external) | 0.89 | 0.95 | 0.49 | 0.72 |
 
-BraTS recall and specificity come from the confusion matrix in `artifacts/metrics_logreg.json` (fill in the dashes).
+With logistic regression, **99.8% of UCSF-PDGM patients (494 of 495) had at least one tumor slice flagged.**
 
-The decision threshold is set so that 95% of tumor slices are caught, which trades false alarms for
-fewer missed tumors. The tool is meant to **flag slices for a radiologist to review**, not to rule tumors out.
+- **Logistic regression is the recommended model.** KNN scores slightly higher on BraTS but drops more on
+  the new hospital's scans, so logistic regression generalizes better.
+- **Finding tumors carries over to a new hospital; clearing healthy slices less so.** Recall stays at
+  0.94–0.95, while specificity falls from 0.68 to 0.55. Part of that gap is the new scanner; part is
+  healthy slices right next to the tumor, which are hard on both datasets.
+- **The decision threshold is set so that 95% of tumor slices are caught**, trading false alarms for
+  fewer missed tumors. The tool is meant to **flag slices for a radiologist to review**, not to rule tumors out.
+
+Each test uses 20 slices per patient (up to 10 with tumor, 10 without). Full numbers are in
+`artifacts/metrics_<model>.json` (BraTS) and `artifacts/metrics_<model>_ucsf.json` (UCSF-PDGM).
 
 ## Requirements
 
